@@ -5,14 +5,19 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/kaitou-1412/workflow-engine/internal/config"
+	"github.com/kaitou-1412/workflow-engine/internal/httpapi"
 )
 
-const dbConnectTimeout = 5 * time.Second
+const (
+	dbConnectTimeout  = 5 * time.Second
+	readHeaderTimeout = 5 * time.Second
+)
 
 // Run starts the application and blocks until it finishes or fails.
 func Run(ctx context.Context) error {
@@ -29,6 +34,16 @@ func Run(ctx context.Context) error {
 
 	slog.Info("database connected")
 
+	srv := &http.Server{
+		Addr:              cfg.HTTPAddr,
+		Handler:           httpapi.NewRouter(pool),
+		ReadHeaderTimeout: readHeaderTimeout,
+	}
+
+	slog.Info("server starting", "addr", cfg.HTTPAddr)
+	if err := srv.ListenAndServe(); err != nil {
+		return fmt.Errorf("serve http: %w", err)
+	}
 	return nil
 }
 

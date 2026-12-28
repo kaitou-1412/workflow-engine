@@ -2,7 +2,10 @@ module github.com/kaitou-1412/workflow-engine
 
 go 1.27.5
 
-require github.com/jackc/pgx/v5 v5.14.1
+require (
+	github.com/go-chi/chi/v5 v5.5.0
+	github.com/jackc/pgx/v5 v5.14.1
+)
 
 require (
 	github.com/jackc/pgpassfile v1.0.0 // indirect
