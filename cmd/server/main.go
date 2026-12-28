@@ -10,6 +10,9 @@ import (
 	"github.com/kaitou-1412/workflow-engine/internal/app"
 )
 
+// version is set at build time with -ldflags "-X main.version=...".
+var version = "dev"
+
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
 
@@ -17,7 +20,7 @@ func main() {
 	// After the first signal, restore the default so a second Ctrl+C quits at once.
 	context.AfterFunc(ctx, stop)
 
-	if err := app.Run(ctx); err != nil {
+	if err := app.Run(ctx, version); err != nil {
 		slog.Error("server failed", "error", err)
 		os.Exit(1)
 	}

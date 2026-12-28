@@ -12,6 +12,7 @@ import (
 // NewRouter returns the HTTP handler for every route the server exposes.
 func NewRouter(db Pinger) http.Handler {
 	r := chi.NewRouter()
+	r.Use(logRequests)
 	r.Get("/healthz", healthHandler(db))
 	return r
 }

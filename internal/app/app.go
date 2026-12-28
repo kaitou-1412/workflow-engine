@@ -21,7 +21,7 @@ const (
 )
 
 // Run starts the application and blocks until ctx is cancelled or it fails.
-func Run(ctx context.Context) error {
+func Run(ctx context.Context, version string) error {
 	cfg, err := config.Load()
 	if err != nil {
 		return fmt.Errorf("load config: %w", err)
@@ -44,7 +44,7 @@ func Run(ctx context.Context) error {
 		ReadHeaderTimeout: readHeaderTimeout,
 	}
 
-	slog.Info("server started", "addr", ln.Addr().String())
+	slog.Info("server started", "addr", ln.Addr().String(), "version", version)
 	if err := serve(ctx, srv, ln, cfg.ShutdownTimeout); err != nil {
 		return err
 	}
