@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"time"
 
@@ -19,7 +20,7 @@ const (
 	readHeaderTimeout = 5 * time.Second
 )
 
-// Run starts the application and blocks until it finishes or fails.
+// Run starts the application and blocks until ctx is cancelled or it fails.
 func Run(ctx context.Context) error {
 	cfg, err := config.Load()
 	if err != nil {
@@ -34,15 +35,48 @@ func Run(ctx context.Context) error {
 
 	slog.Info("database connected")
 
+	ln, err := net.Listen("tcp", cfg.HTTPAddr)
+	if err != nil {
+		return fmt.Errorf("listen: %w", err)
+	}
 	srv := &http.Server{
-		Addr:              cfg.HTTPAddr,
 		Handler:           httpapi.NewRouter(pool),
 		ReadHeaderTimeout: readHeaderTimeout,
 	}
 
-	slog.Info("server starting", "addr", cfg.HTTPAddr)
-	if err := srv.ListenAndServe(); err != nil {
+	slog.Info("server started", "addr", ln.Addr().String())
+	if err := serve(ctx, srv, ln, cfg.ShutdownTimeout); err != nil {
+		return err
+	}
+
+	// Closed only after in-flight requests finish, since they may still need it.
+	pool.Close()
+	slog.Info("shutdown complete")
+	return nil
+}
+
+// serve handles requests until ctx is cancelled, then stops accepting new
+// connections and gives in-flight requests up to shutdownTimeout to finish.
+func serve(ctx context.Context, srv *http.Server, ln net.Listener, shutdownTimeout time.Duration) error {
+	// Buffered so the goroutine can exit even when nobody reads the result.
+	serveErr := make(chan error, 1)
+	go func() { serveErr <- srv.Serve(ln) }()
+
+	select {
+	case err := <-serveErr:
+		// Shutdown hasn't been called yet, so this is always a real failure.
 		return fmt.Errorf("serve http: %w", err)
+	case <-ctx.Done():
+	}
+
+	slog.Info("shutting down", "timeout", shutdownTimeout.String())
+
+	// ctx is already cancelled, so the deadline needs a fresh context.
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		srv.Close() // Drop the requests that didn't finish in time.
+		return fmt.Errorf("shut down http server: %w", err)
 	}
 	return nil
 }
